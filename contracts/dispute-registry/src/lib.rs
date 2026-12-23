@@ -10,13 +10,13 @@ mod storage {
     pub mod types;
 }
 
-/// Business logic lives here, same split Trustless Work uses in
-/// `trustlesswork-smart-contract-stellar` (`core/` + `contract.rs`).
 mod core {
-    pub mod registry;
+    pub mod case;
 }
 
 #[cfg(test)]
 mod tests;
 
 pub use crate::contract::DisputeRegistryContract;
+pub use crate::error::Error;
+pub use crate::storage::types::{Case, Share, Status};

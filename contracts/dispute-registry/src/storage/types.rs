@@ -1,19 +1,13 @@
-use soroban_sdk::{contracttype, Address, BytesN};
+use soroban_sdk::{contracttype, Address, Vec};
 
-/// Instance / persistent keys. Dispute id is assigned by the contract (sequential).
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Admin,
-    Executor,
-    NextDisputeId,
-    Judge(Address),
-    JudgeCount,
-    Dispute(u64),
+    NextId,
+    Case(u64),
 }
 
-/// Allowed provider shares (percent). Deploy default is 0/25/50/75/100.
-/// If the Week 1 Trustless Work split gate fails, deploy with 0 and 100 only.
+/// Provider share of the escrow, in percent.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -25,40 +19,56 @@ pub enum Share {
     Hundred = 100,
 }
 
+impl Share {
+    pub fn as_u32(self) -> u32 {
+        match self {
+            Share::Zero => 0,
+            Share::TwentyFive => 25,
+            Share::Fifty => 50,
+            Share::SeventyFive => 75,
+            Share::Hundred => 100,
+        }
+    }
+}
+
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
-pub enum DisputeStatus {
-    None = 0,
-    Open = 1,
-    Negotiation = 2,
-    Escalated = 3,
-    Evidence = 4,
-    Voting = 5,
-    Resolved = 6,
-    Linked = 7,
-    Expired = 8,
-    Unresolved = 9,
+pub enum Status {
+    /// Config stored; waiting for both parties to approve.
+    Draft = 1,
+    /// Both parties approved. Judges may accept and vote.
+    Ready = 2,
+    /// At least one vote in; not yet two matching.
+    Voting = 3,
+    /// Outcome locked (two matching votes, settlement, or fallback).
+    Final = 4,
+    /// TW resolve_dispute succeeded.
+    Executed = 5,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Config {
-    pub admin: Address,
-    pub executor: Address,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Dispute {
+pub struct Case {
     pub id: u64,
-    pub escrow_id: BytesN<32>,
+    pub escrow: Address,
     pub payer: Address,
     pub provider: Address,
-    pub requester: Address,
-    pub status: DisputeStatus,
-    pub round: u32,
-    pub reference_balance: i128,
-    pub decided_share: Option<Share>,
-    pub execution_hash: Option<BytesN<32>>,
+    pub judges: Vec<Address>,
+    pub allowed: Vec<Share>,
+    pub deadline: u32,
+    pub fallback: Share,
+    pub payer_ok: bool,
+    pub provider_ok: bool,
+    pub accepted: Vec<Address>,
+    pub votes: Vec<Vote>,
+    pub status: Status,
+    pub outcome: Option<Share>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Vote {
+    pub judge: Address,
+    pub share: Share,
 }

@@ -1,97 +1,57 @@
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
+use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
-use crate::core::registry;
+use crate::core::case as logic;
 use crate::error::Error;
-use crate::storage::types::{Config, DataKey, Dispute, DisputeStatus, Share};
+use crate::storage::types::{Case, Share};
 
 #[contract]
 pub struct DisputeRegistryContract;
 
 #[contractimpl]
 impl DisputeRegistryContract {
-    /// Runs once at deploy. `admin` registers judges; `executor` opens disputes
-    /// and records the Trustless Work resolution hash. Neither holds USDC.
-    pub fn __constructor(env: Env, admin: Address, executor: Address) {
-        admin.require_auth();
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Executor, &executor);
-        env.storage().instance().set(&DataKey::NextDisputeId, &1u64);
-        env.storage().instance().set(&DataKey::JudgeCount, &0u32);
-    }
+    /// No admin. This `C…` is meant to be the TW V1 `disputeResolver`.
+    pub fn __constructor(_env: Env) {}
 
-    pub fn get_config(env: Env) -> Result<Config, Error> {
-        registry::config(&env)
-    }
-
-    pub fn register_judge(env: Env, judge: Address) -> Result<(), Error> {
-        registry::require_admin(&env)?;
-        registry::register_judge(&env, judge)
-    }
-
-    pub fn remove_judge(env: Env, judge: Address) -> Result<(), Error> {
-        registry::require_admin(&env)?;
-        registry::remove_judge(&env, judge)
-    }
-
-    pub fn open_dispute(
+    pub fn configure(
         env: Env,
-        escrow_id: BytesN<32>,
+        escrow: Address,
         payer: Address,
         provider: Address,
-        requester: Address,
-        reference_balance: i128,
+        judges: Vec<Address>,
+        allowed: Vec<Share>,
+        deadline: u32,
+        fallback: Share,
     ) -> Result<u64, Error> {
-        registry::require_executor(&env)?;
-        registry::open_dispute(
-            &env,
-            escrow_id,
-            payer,
-            provider,
-            requester,
-            reference_balance,
+        logic::configure(
+            &env, escrow, payer, provider, judges, allowed, deadline, fallback,
         )
     }
 
-    pub fn accept_seat(env: Env, dispute_id: u64, judge: Address) -> Result<(), Error> {
-        judge.require_auth();
-        registry::accept_seat(&env, dispute_id, judge)
+    pub fn approve(env: Env, id: u64, who: Address) -> Result<Case, Error> {
+        logic::approve(&env, id, who)
     }
 
-    pub fn decline_seat(env: Env, dispute_id: u64, judge: Address) -> Result<(), Error> {
-        judge.require_auth();
-        registry::decline_seat(&env, dispute_id, judge)
+    pub fn accept_seat(env: Env, id: u64, judge: Address) -> Result<Case, Error> {
+        logic::accept_seat(&env, id, judge)
     }
 
-    pub fn replace_unresponsive(env: Env, dispute_id: u64, judge: Address) -> Result<(), Error> {
-        registry::replace_unresponsive(&env, dispute_id, judge)
+    pub fn vote(env: Env, id: u64, judge: Address, share: Share) -> Result<Case, Error> {
+        logic::vote(&env, id, judge, share)
     }
 
-    pub fn submit_vote(
-        env: Env,
-        dispute_id: u64,
-        judge: Address,
-        share: Share,
-        justification_hash: BytesN<32>,
-    ) -> Result<DisputeStatus, Error> {
-        judge.require_auth();
-        registry::submit_vote(&env, dispute_id, judge, share, justification_hash)
+    pub fn settle(env: Env, id: u64, share: Share) -> Result<Case, Error> {
+        logic::settle(&env, id, share)
     }
 
-    pub fn add_evidence_commitment(
-        env: Env,
-        dispute_id: u64,
-        evidence_hash: BytesN<32>,
-    ) -> Result<(), Error> {
-        registry::require_executor(&env)?;
-        registry::add_evidence_commitment(&env, dispute_id, evidence_hash)
+    pub fn apply_fallback(env: Env, id: u64) -> Result<Case, Error> {
+        logic::apply_fallback(&env, id)
     }
 
-    pub fn record_execution(
-        env: Env,
-        dispute_id: u64,
-        execution_hash: BytesN<32>,
-    ) -> Result<Dispute, Error> {
-        registry::require_executor(&env)?;
-        registry::record_execution(&env, dispute_id, execution_hash)
+    pub fn execute(env: Env, id: u64) -> Result<Case, Error> {
+        logic::execute(&env, id)
+    }
+
+    pub fn get_case(env: Env, id: u64) -> Result<Case, Error> {
+        logic::load(&env, id)
     }
 }
